@@ -1,0 +1,1 @@
+{"type":"module","private":true,"name":"ten-count-boxing","scripts":{"bake":"node tools/bake-body.mjs","test":"node --test tools/","start":"python3 -m http.server 8080"}}

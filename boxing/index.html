@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ten Count Boxing</title>
+<meta name="claude:search" content="Ten Count Boxing is a 3D boxing game for phones, in the style of a boxing simulation. You pick one of eight invented fighters, then jab, hook, block and slip through timed rounds with stamina, knockdowns, a referee's count and judges' scorecards, or climb a career ladder to the title. It shows two boxers in a lit ring with fight-poster menus. Also: fight game, boxing sim, prizefight.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1b1512">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/game.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<section id="load" class="screen show">
+  <div class="poster">
+    <h1>Ten Count</h1>
+    <p id="loadMsg">Lacing the gloves</p>
+    <div class="meter"><i id="loadBar"></i></div>
+  </div>
+</section>
+
+<section id="title" class="screen">
+  <div class="poster bill">
+    <p class="over">Championship boxing</p>
+    <h1>Ten Count</h1>
+    <p class="under">Eight fighters. One belt.</p>
+    <div class="acts">
+      <button class="big" id="goQuick">Fight now</button>
+      <button class="big alt" id="goCareer">Career</button>
+      <button class="plain" id="goHelp">How to play</button>
+    </div>
+  </div>
+</section>
+
+<section id="pick" class="screen">
+  <header><button class="back" data-back>Back</button><h2 id="pickHead">Choose your fighter</h2></header>
+  <div class="cards" id="cards"></div>
+  <footer><button class="big" id="pickOk">Pick this fighter</button></footer>
+</section>
+
+<section id="tape" class="screen">
+  <header><button class="back" data-back>Back</button><h2>Tale of the tape</h2></header>
+  <div class="sheet">
+    <div class="versus"><div id="tapeA"></div><b>vs</b><div id="tapeB"></div></div>
+    <div id="tapeRows"></div>
+    <div class="opts" id="opts">
+      <div><span>Rounds</span><div class="seg" id="oRounds"></div></div>
+      <div><span>Round length</span><div class="seg" id="oLen"></div></div>
+      <div><span>Opponent</span><div class="seg" id="oDiff"></div></div>
+    </div>
+    <button class="big" id="tapeGo">Ring the bell</button>
+  </div>
+</section>
+
+<section id="career" class="screen">
+  <header><button class="back" data-back>Back</button><h2>Career</h2></header>
+  <div class="sheet" id="careerBody"></div>
+</section>
+
+<section id="help" class="screen">
+  <header><button class="back" data-back>Back</button><h2>How to play</h2></header>
+  <div class="sheet prose">
+    <h3>Hands</h3>
+    <p>Jab is quick and long. Cross is your rear hand, slower and heavier. Hook and uppercut only land up close, and each press swaps hands so combinations flow: jab, cross, hook, uppercut.</p>
+    <p>Tap <b>Aim</b> to switch between head and body. Body shots drain your opponent’s stamina and slow them down in the late rounds.</p>
+    <h3>Defence</h3>
+    <p>Hold <b>Block</b> to cover up. It soaks most of a punch but costs stamina, and an empty tank breaks your guard.</p>
+    <p>Tap <b>Dodge</b> with the stick to move your head: sideways slips straight punches, towards your opponent ducks under hooks, away leans back from everything. A punch thrown straight after a dodge lands as a counter and hits much harder.</p>
+    <h3>Stamina and damage</h3>
+    <p>Every punch costs stamina, and a miss costs more. Throwing on an empty bar gives slow, weak punches. Stop punching to recover.</p>
+    <p>Take enough clean shots to the head and you are hurt: your legs go and the next big one puts you down. If you are knocked down, hit the marker inside the band to beat the count.</p>
+    <h3>Keys</h3>
+    <p>W A S D move. J jab, K cross, L hook, I uppercut. Space block, Shift dodge, E aim, P pause, M mute.</p>
+  </div>
+</section>
+
+<section id="hud">
+  <div class="bars">
+    <div class="side" id="hudA"><b class="nm"></b><div class="hp"><i></i><u></u></div><div class="two"><div class="bd"><i></i></div><div class="st"><i></i><u></u></div></div></div>
+    <div class="clock"><span id="hudRound">Round 1</span><b id="hudTime">3:00</b></div>
+    <div class="side r" id="hudB"><b class="nm"></b><div class="hp"><i></i><u></u></div><div class="two"><div class="bd"><i></i></div><div class="st"><i></i><u></u></div></div></div>
+  </div>
+  <div class="key"><span class="k hp">Head</span><span class="k bd">Body</span><span class="k st">Stamina</span></div>
+  <button id="bPause" aria-label="Pause">II</button>
+  <div id="call"></div>
+  <div id="big"></div>
+  <div id="pad">
+    <div id="stick"><i></i></div>
+    <div id="right">
+      <button id="bTarget">Aim: head</button>
+      <div class="def"><button id="bBlock">Block<kbd>Space</kbd></button><button id="bDodge">Dodge<kbd>Shift</kbd></button></div>
+      <div class="punches">
+        <button data-punch="upper" class="u">Upper<kbd>I</kbd></button>
+        <button data-punch="jab" class="j">Jab<kbd>J</kbd></button>
+        <button data-punch="cross" class="c">Cross<kbd>K</kbd></button>
+        <button data-punch="hook" class="h">Hook<kbd>L</kbd></button>
+      </div>
+    </div>
+  </div>
+  <div id="getup"><p>Beat the count</p><div class="band"><i id="zone"></i><b id="needle"></b></div><div class="pips" id="pips"></div><button class="big" id="bUp">Get up</button></div>
+</section>
+
+<section id="pause" class="screen dim">
+  <div class="poster"><h2>Paused</h2><div class="acts"><button class="big" id="pResume">Back to the fight</button><button class="plain" id="pMute">Sound: on</button><button class="plain" id="pQuit">Leave the fight</button></div></div>
+</section>
+
+<section id="corner" class="screen dim">
+  <div class="sheet">
+    <h2 id="cornerHead">End of round 1</h2>
+    <div id="cornerStats"></div>
+    <p class="note" id="cornerNote"></p>
+    <h3>One minute. What does your corner work on?</h3>
+    <div class="acts row">
+      <button class="big alt" data-corner="air">Get your breath<small>More stamina back</small></button>
+      <button class="big alt" data-corner="cuts">Cuts and swelling<small>Ice and adrenaline on the face</small></button>
+      <button class="big alt" data-corner="head">Clear your head<small>Recover from the shots you took</small></button>
+    </div>
+  </div>
+</section>
+
+<section id="result" class="screen dim">
+  <div class="sheet">
+    <p class="over" id="resHow"></p>
+    <h1 id="resWho"></h1>
+    <p class="under" id="resNote"></p>
+    <div id="resCards"></div>
+    <div id="resStats"></div>
+    <div class="acts row"><button class="big" id="resNext">Rematch</button><button class="plain" id="resMenu">Main menu</button></div>
+  </div>
+</section>
+<p id="oops" hidden></p>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
