@@ -1,3 +1,4 @@
+import { TIMING } from './data.js';
 // The rules of a bout: clock, rounds, what happens when a punch arrives, knockdowns, the count and the judges.
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const blank = () => ({ thrown: 0, landed: 0, pThrown: 0, pLanded: 0, body: 0, score: 0, kd: 0 });
@@ -6,7 +7,7 @@ const DODGE = { L: ['straight', 'upper'], R: ['straight', 'upper'], duck: ['stra
 export class Match {
   // f = [player, opponent]; fx is the set of callbacks the screen and speakers listen on.
   constructor(f, opts, fx) {
-    this.f = f; this.o = opts; this.fx = fx; this.round = 0; this.total = [blank(), blank()]; this.cards = [[], [], []]; this.phase = 'idle'; this.slowT = 0; this.result = null; this.rounds = [];
+    this.f = f; this.o = opts; this.fx = fx; this.round = 0; this.total = [blank(), blank()]; this.cards = [[], [], []]; this.phase = 'idle'; this.slowT = 0; this.stopT = 0; this.result = null; this.rounds = [];
     f[0].reset(true); f[1].reset(true); this.begin();
   }
   begin() { const [a, b] = this.f; this.round++; this.clock = 180; this.rs = [blank(), blank()]; a.reset(); b.reset(); a.kdRound = b.kdRound = 0;
@@ -14,7 +15,7 @@ export class Match {
   get time() { const s = Math.max(0, Math.ceil(this.clock)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
   update(real) {
-    this.slowT -= real; const dt = real * (this.slowT > 0 ? .28 : 1), [a, b] = this.f; this.t += real;
+    this.slowT -= real; this.stopT -= real; const dt = real * (this.stopT > 0 ? .04 : this.slowT > 0 ? .28 : 1), [a, b] = this.f; this.t += real;
     if (this.phase == 'ready' && this.t > 1.7) { this.phase = 'fight'; this.fx.bell?.(1); }
     else if (this.phase == 'fight') { this.clock -= dt * 180 / this.o.roundSecs; if (this.clock <= 0 && !a.down && !b.down) this.endRound(); }
     else if (this.phase == 'kd') this.count(real);
@@ -33,9 +34,11 @@ export class Match {
     R.thrown++; if (d.power) R.pThrown++;
     if (def.down || this.phase != 'fight') return;
     const dist = Math.hypot(def.pos.x - att.pos.x, def.pos.z - att.pos.z), reach = d.reach * att.reachScale + .04, ev = def.evading;
-    if (dist > reach) { att.sta = Math.max(0, att.sta - d.cost * .35); return this.fx.miss?.(att, n); }
-    if (!n.body && ev && DODGE[ev].includes(d.kind)) { def.counterT = .95; att.sta = Math.max(0, att.sta - d.cost * .4); return this.fx.dodge?.(def, i == 1); }
-    let base = d.dmg * .27 * (.62 + att.st.pow / 100 * .72) * (n.weak ? .55 : 1) * rnd(.88, 1.12) * (cpuAtt ? D.dmg : D.taken);
+    if (dist > reach) { att.sta = Math.max(0, att.sta - d.cost * .4); n.extra += .16; return this.fx.miss?.(att, n); }   // a whiff leaves you open
+    if (!n.body && ev && DODGE[ev].includes(d.kind)) { def.counterT = 1.0; att.sta = Math.max(0, att.sta - d.cost * .5); n.extra += .2; if (i == 1) this.slowT = .3; return this.fx.dodge?.(def, i == 1); }
+    let base = d.dmg * .27 * n.fade * (.62 + att.st.pow / 100 * .72) * (n.weak ? .55 : 1) * rnd(.88, 1.12) * (cpuAtt ? D.dmg : D.taken);
+    if (def.blocking && def.parryOK && def.blockT < TIMING.parry) {   // guard raised just in time: the punch is turned aside and its thrower is stuck
+      def.parryOK = false; def.counterT = 1.1; att.sta = Math.max(0, att.sta - 6); n.extra += .45; n.locked = true; def.hitReact(d.kind, 0, .12, n.body); return this.fx.parry?.(n.target, i == 1); }
     if (def.blocking) {
       const chip = base * (n.body ? .32 : .13); def.sta -= 1.5 + base * .8; if (n.body) def.torso = Math.max(1, def.torso - chip); else def.head = Math.max(1, def.head - chip);
       if (def.sta <= 0) { def.sta = 0; def.stunT = Math.max(def.stunT, 1.1); def.blockHeld = false; def.state = 'idle'; this.fx.say?.('Guard broken'); }
@@ -57,6 +60,7 @@ export class Match {
     if (base > 2 && def.state == 'punch' && def.pn && !def.pn.done) { def.state = 'idle'; def.pn = null; }
     if (def.state == 'slip') def.state = 'idle';
     this.fx.hit?.({ at: n.target, from: att, to: def, power: base, kind: d.kind, body: n.body, counter, cut: marks.cut[0] + marks.cut[1] + marks.nose > 0, player: i == 0 });
+    this.stopT = base > 3 ? .075 : base > 1.6 ? .04 : 0;
     if (kd) this.knockdown(def, i, bodyKd);
   }
 

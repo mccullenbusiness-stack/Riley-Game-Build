@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Body, blankPose, lerpPose } from './body.js';
 import { poseSet } from './anim.js';
-import { PUNCHES } from './data.js';
+import { PUNCHES, TIMING } from './data.js';
 
 const ease = t => t * t * (3 - 2 * t), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), v = new THREE.Vector3(), v2 = new THREE.Vector3();
 const SLIP = { L: 'slipL', R: 'slipR', duck: 'duck', back: 'back' };
@@ -22,29 +22,35 @@ export class Fighter {
     if (full) { this.head = 100; this.torso = 100; this.headCap = 100; this.maxSta = 100; this.kds = 0; this.body.dmg = { swell: [0, 0], bruise: [0, 0], cut: [0, 0], nose: 0, body: 0 }; this.body.showDamage(); }
     this.sta = this.maxSta; this.state = 'idle'; this.t = 0; this.pn = null; this.queue = null; this.blockHeld = false; this.blockT = 0; this.stunT = 0; this.daze = 0; this.counterT = 0;
     this.sinceHit = 9; this.lastHand = null; this.lastPunchT = 9; this.tilt = 0; this.lift = 0; this.planted = false; this.bob = Math.random() * 6; this.dirty = false; this.dirtyT = 0; this.vel.set(0, 0, 0); this.want.set(0, 0, 0);
-    this.aim.wL = this.aim.wR = 0; this.kdRound = 0;
+    this.aim.wL = this.aim.wR = 0; this.kdRound = 0; this.combo = 0; this.blockGap = 9; this.slipGap = 9; this.parryOK = false; this.parryChance ??= 1;
   }
   place(x, z, opp) { this.pos.set(x, 0, z); this.facing = Math.atan2(opp.x - x, opp.z - z); this.planted = false; }
   get busy() { return this.state != 'idle'; }
   get canAct() { return this.state == 'idle' || this.state == 'block'; }
   get down() { return this.state == 'down' || this.state == 'fall' || this.state == 'rise' || this.state == 'out'; }
   get blocking() { return this.state == 'block' && this.blockT > .07; }
-  get evading() { return this.state == 'slip' && this.t > .05 && this.t < .33 ? this.slipDir : null; }
+  get evading() { return this.state == 'slip' && this.t > TIMING.dodgeFrom && this.t < TIMING.dodgeTo ? this.slipDir : null; }
   speed() { return (.78 + this.st.spd / 100 * .34) * (.8 + .2 * this.sta / 100) * (this.stunT > 0 ? .75 : 1); }
 
   // ---- commands ----
   move(x, z) { this.want.set(x, 0, z); }
   setBlock(on) { this.blockHeld = on; }
-  punch(type, body) { this.queue = { type, body: !!body, at: 0 }; }
-  slip(dir) { if (this.state != 'idle' && this.state != 'block') return false; if (this.sta < 3) return false; this.state = 'slip'; this.t = 0; this.slipDir = dir; this.sta -= 3; lerpPose(this.from, this.p, this.p, 0); return true; }
+  // A punch asked for before the last one has landed is thrown away and lengthens the recovery: rhythm beats mashing.
+  punch(type, body) {
+    if (this.down || this.state == 'win') return false;
+    if (this.state == 'punch' && this.pn) { const n = this.pn; if (this.t < n.d.hit / n.k) { n.extra = Math.min(.3, n.extra + .1); return false; } if (n.locked) return false; }
+    if (this.state == 'slip' && this.t < .18) return false;
+    this.queue = { type, body: !!body, at: 0 }; return true; }
+  slip(dir) { if ((this.state != 'idle' && this.state != 'block') || this.sta < 5 || this.slipGap < TIMING.dodgeRest) return false; this.state = 'slip'; this.t = 0; this.slipDir = dir; this.sta -= 5; lerpPose(this.from, this.p, this.p, 0); return true; }
   // Hook and uppercut buttons pick the hand that keeps a combination flowing.
-  pick(kind) { const alt = this.lastPunchT < .75 && this.lastHand; if (kind == 'hook') return alt == 'lead' ? 'hookR' : 'hookL'; if (kind == 'upper') return alt == 'rear' ? 'upperL' : 'upperR'; return kind; }
+  pick(kind, body) { if (kind == 'cross' && body && this.lastPunchT < .9 && this.lastHand == 'rear') return 'jab'; const alt = this.lastPunchT < .75 && this.lastHand; if (kind == 'hook') return alt == 'lead' ? 'hookR' : 'hookL'; if (kind == 'upper') return alt == 'rear' ? 'upperL' : 'upperR'; return kind; }
 
   startPunch(q) {
-    const d = PUNCHES[q.type], tired = this.sta < d.cost; this.state = 'punch'; this.t = 0; this.queue = null;
-    this.pn = { d, type: q.type, body: q.body, S: d.hand == 'lead' ? this.lead : this.rear, key: this.P.punch[q.type][q.body ? 1 : 0], done: false, weak: tired, counter: this.counterT > 0,
+    this.combo = this.lastPunchT < .95 ? this.combo + 1 : 1; const over = Math.max(0, this.combo - TIMING.comboFree);
+    const d = PUNCHES[q.type], cost = d.cost * (1 + over * .35), tired = this.sta < cost; this.state = 'punch'; this.t = 0; this.queue = null;
+    this.pn = { d, type: q.type, body: q.body, S: d.hand == 'lead' ? this.lead : this.rear, key: this.P.punch[q.type][q.body ? 1 : 0], done: false, weak: tired, counter: this.counterT > 0, extra: 0, locked: false, fade: Math.max(.55, 1 - over * .12),
       k: this.speed() * (tired ? .72 : 1) * (this.counterT > 0 ? 1.12 : 1), target: new THREE.Vector3(), frozen: false };
-    this.sta = Math.max(0, this.sta - d.cost); this.maxSta = Math.max(35, this.maxSta - d.cost * .035); this.lastHand = d.hand; this.lastPunchT = 0; this.counterT = 0;
+    this.sta = Math.max(0, this.sta - cost); this.maxSta = Math.max(35, this.maxSta - cost * .035); this.lastHand = d.hand; this.lastPunchT = 0; this.counterT = 0; this.lunge = d.kind == 'straight' ? 1.5 : .8;
     lerpPose(this.from, this.p, this.p, 0); return this.pn;
   }
   knock(hard) { this.state = 'fall'; this.t = 0; this.kds++; this.kdRound++; this.stunT = 0; this.pn = null; this.queue = null; this.fallHard = hard; lerpPose(this.from, this.p, this.p, 0); this.aim.wL = this.aim.wR = 0; }
@@ -54,9 +60,9 @@ export class Fighter {
     if (body) { s.vtx += 5 * a; s.vhx += 3 * a; } else if (kind == 'hook') { s.vhy += side * 13 * a; s.vtz += side * 2.5 * a; } else if (kind == 'upper') { s.vhx -= 13 * a; s.vtx -= 3 * a; } else { s.vhx -= 9 * a; s.vtx -= 2.6 * a; s.vhy += side * 3 * a; } }
 
   update(dt, opp, match) {
-    this.t += dt; this.sinceHit += dt; this.lastPunchT += dt; this.counterT -= dt; this.bob += dt * (this.stunT > 0 ? 3 : 5.4);
+    this.t += dt; this.sinceHit += dt; this.lastPunchT += dt; this.counterT -= dt; if (this.state != 'block') this.blockGap += dt; if (this.state != 'slip') this.slipGap += dt; this.bob += dt * (this.stunT > 0 ? 3 : 5.4);
     if (this.stunT > 0 && !this.down) this.stunT -= dt; this.daze = Math.max(0, this.daze - dt * 3.2);
-    if (this.queue && (this.queue.at += dt) > .32) this.queue = null;
+    if (this.queue && (this.queue.at += dt) > .45) this.queue = null;
     // recovery
     if (!this.down) {
       const rate = this.state == 'idle' ? 9 : this.state == 'block' ? 3.5 : this.state == 'punch' ? 0 : 5;
@@ -68,13 +74,13 @@ export class Fighter {
     switch (this.state) {
       case 'idle':
         if (this.queue) this.startPunch(this.queue), target = null;
-        else if (this.blockHeld) { this.state = 'block'; this.blockT = 0; }
+        else if (this.blockHeld) { this.state = 'block'; this.blockT = 0; this.parryOK = this.blockGap > TIMING.parryRest && Math.random() < this.parryChance; this.blockGap = 0; }
         else if (this.stunT > 0) { target = this.P.hurt; rate = 8; moveK = .45; }
         break;
       case 'block': this.blockT += dt; target = this.P.block; rate = 22; moveK = .55;
         if (this.queue) this.startPunch(this.queue), target = null; else if (!this.blockHeld) this.state = 'idle';
         if (this.stunT > 0) moveK = .4; break;
-      case 'slip': { const T = .44 / this.speed(), u = this.t / T; target = u < .62 ? this.P[SLIP[this.slipDir]] : this.P.stance; rate = u < .62 ? 30 : 16; moveK = .3;
+      case 'slip': { const T = .5 / this.speed(), u = this.t / T; this.slipGap = 0; target = u < .62 ? this.P[SLIP[this.slipDir]] : this.P.stance; rate = u < .62 ? 30 : 16; moveK = .3;
         if (u >= 1) this.state = 'idle'; else if (u > .55 && this.queue) this.startPunch(this.queue), target = null; break; }
       case 'fall': { const T = this.fallHard ? .75 : 1.0, u = Math.min(1, this.t / T); this.tilt = -Math.PI / 2 * u * u; this.lift = .13 * u * u; moveK = 0;
         lerpPose(this.p, this.from, u < .4 ? this.P.crumple : this.P.flat, u < .4 ? ease(u / .4) : 1); if (u >= .4) lerpPose(this.p, this.P.crumple, this.P.flat, ease((u - .4) / .6));
@@ -86,7 +92,7 @@ export class Fighter {
       case 'rest': target = this.P.rest; rate = 5; break;
     }
     if (this.state == 'punch') {
-      const n = this.pn, d = n.d, k = n.k, tw = d.wind / k, th = d.hit / k, T = d.total / k, t = this.t; moveK = .3;
+      const n = this.pn, d = n.d, k = n.k, tw = d.wind / k, th = d.hit / k, T = d.total / k + n.extra, t = this.t; moveK = .3;
       // where the fist is going: tracks the target until just before impact, so a late slip makes it miss
       if (!n.frozen) { const o = n.key.off, tgt = n.body ? opp.body.w.chest : opp.body.w.head, c = Math.cos(this.facing), s = Math.sin(this.facing);
         n.target.set(tgt.x + o[0] * c + o[2] * s, tgt.y + o[1] - (n.body ? .1 : 0), tgt.z - o[0] * s + o[2] * c);
@@ -100,7 +106,7 @@ export class Fighter {
       aS = n.S; A[aS].copy(n.target);
       if (!n.done && t >= th) { n.done = true; match?.resolve(this, opp, n); }
       if (this.state == 'punch') { if (t >= T) { this.state = 'idle'; this.pn = null; }
-        else if (this.queue && t > th + (T - th) * .38) this.startPunch(this.queue); }
+        else if (this.queue && !n.locked && t > th + (T - th) * TIMING.chain) this.startPunch(this.queue); }
       target = null;
     }
     A.wL = aS == 'L' ? aw : 0; A.wR = aS == 'R' ? aw : 0;
@@ -112,6 +118,7 @@ export class Fighter {
     const toOpp = v2.subVectors(opp.pos, this.pos); toOpp.y = 0; const dist = toOpp.length() || 1; toOpp.divideScalar(dist);
     if (v.dot(toOpp) < 0) v.addScaledVector(toOpp, -v.dot(toOpp) * .22);   // backing up is slower than coming forward
     this.vel.lerp(v, 1 - Math.exp(-11 * dt)); this.pos.addScaledVector(this.vel, dt);
+    if (this.lunge > 0) { if (dist > .78) this.pos.addScaledVector(toOpp, this.lunge * dt); this.lunge -= dt * 7; }   // a short step in behind the punch
     const lim = 2.72; this.pos.x = clamp(this.pos.x, -lim, lim); this.pos.z = clamp(this.pos.z, -lim, lim);
     if (!this.down && this.state != 'win') { let da = Math.atan2(toOpp.x, toOpp.z) - this.facing; da = Math.atan2(Math.sin(da), Math.cos(da)); this.facing += clamp(da, -7 * dt, 7 * dt); }
 

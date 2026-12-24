@@ -86,8 +86,11 @@ export class Arena {
     const n = this.nDrops = 90, g = new THREE.BufferGeometry(); this.dp = new Float32Array(n * 3).fill(-50); this.dv = new Float32Array(n * 3); this.dl = new Float32Array(n); this.di = 0;
     g.setAttribute('position', new THREE.BufferAttribute(this.dp, 3)); this.drops = new THREE.Points(g, new THREE.PointsMaterial({ size: .035, color: '#eaf4ff', map: this.dot(), transparent: true, opacity: .85, depthWrite: false })); this.drops.frustumCulled = false; this.scene.add(this.drops);
     this.flashes = Array.from({ length: 7 }, () => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dot(), color: '#ffffff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); sp.scale.setScalar(1.6); sp.life = 0; this.scene.add(sp); return sp; });
+    this.cue = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dot(), color: '#ffd45a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false })); this.cue.life = 0; this.scene.add(this.cue);
     this.excite = 0;
   }
+  // A glint on a glove: the tell that a big punch is loading, or the spark of a parry.
+  tell(at, color = '#ffd45a', size = .55) { this.cue.position.copy(at); this.cue.material.color.set(color); this.cue.life = .22; this.cue.size = size; }
   spray(at, dir, amount, red) { this.drops.material.color.set(red ? '#ffb4a8' : '#eaf4ff');
     for (let k = 0; k < amount; k++) { const i = this.di = (this.di + 1) % this.nDrops; this.dp.set([at.x, at.y, at.z], i * 3); this.dv.set([dir.x * rnd(1, 3.2) + rnd(-1, 1), rnd(.3, 2.6), dir.z * rnd(1, 3.2) + rnd(-1, 1)], i * 3); this.dl[i] = rnd(.3, .6); } }
   // Frames the two fighters from the side; `player` stays on the left of the screen.
@@ -112,6 +115,7 @@ export class Arena {
     for (let i = 0; i < this.nDrops; i++) if (this.dl[i] > 0) { this.dl[i] -= dt; this.dv[i * 3 + 1] -= 7 * dt; for (let a = 0; a < 3; a++) this.dp[i * 3 + a] += this.dv[i * 3 + a] * dt; if (this.dl[i] <= 0 || this.dp[i * 3 + 1] < 0) { this.dp[i * 3 + 1] = -50; this.dl[i] = 0; } }
     this.drops.geometry.attributes.position.needsUpdate = true;
     this.excite = Math.max(0, this.excite - dt * .5);
+    const q = this.cue; q.life -= dt; q.material.opacity = Math.max(0, q.life / .22); q.scale.setScalar((q.size || .5) * (1.6 - Math.max(0, q.life) / .22));
     for (const f of this.flashes) { f.life -= dt; if (f.life <= 0 && Math.random() < dt * (.5 + this.excite * 6)) { f.position.copy(this.seats[Math.floor(Math.random() * this.seats.length)]); f.life = .09; } f.material.opacity = f.life > 0 ? 1 : 0; }
   }
   render() { this.renderer.render(this.scene, this.camera); }

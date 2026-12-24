@@ -4,6 +4,10 @@ A 3D boxing game for phones, built with three.js. Open `index.html` from any sta
 
 Eight invented fighters, quick fights and a career ladder. Stamina, head and body damage, blocking, head movement with counter-punches, knockdowns with a count you have to beat, corner work between rounds and three judges scoring on the ten-point must system.
 
+## Controls
+
+Left thumb drags a stick to move. Right thumb: tap to jab, hold to guard, swipe towards the opponent to punch (→ cross, ↗ uppercut, ↑ hook, ↘ body shot, ↓ body hook) and away to defend (↖ slip, ↙ duck, ← lean back). A guard raised just before impact is a parry; a dodge only works as the punch arrives; both set up a counter. Punches swiped before the last one lands are thrown away, so mashing loses to rhythm. Timing windows live in `TIMING` in `js/data.js`.
+
 ## Layout
 
 - `index.html`, `css/game.css`: screens and the fight HUD

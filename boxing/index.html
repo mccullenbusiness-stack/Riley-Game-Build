@@ -61,19 +61,22 @@
 </section>
 
 <section id="help" class="screen">
-  <header><button class="back" data-back>Back</button><h2>How to play</h2></header>
+  <header><button class="back" id="helpBack">Back</button><h2>How to play</h2></header>
   <div class="sheet prose">
-    <h3>Hands</h3>
-    <p>Jab is quick and long. Cross is your rear hand, slower and heavier. Hook and uppercut only land up close, and each press swaps hands so combinations flow: jab, cross, hook, uppercut.</p>
-    <p>Tap <b>Aim</b> to switch between head and body. Body shots drain your opponent’s stamina and slow them down in the late rounds.</p>
-    <h3>Defence</h3>
-    <p>Hold <b>Block</b> to cover up. It soaks most of a punch but costs stamina, and an empty tank breaks your guard.</p>
-    <p>Tap <b>Dodge</b> with the stick to move your head: sideways slips straight punches, towards your opponent ducks under hooks, away leans back from everything. A punch thrown straight after a dodge lands as a counter and hits much harder.</p>
+    <h3>Left thumb moves, right thumb fights</h3>
+    <p>Touch the left side of the screen and drag to move around the ring. Everything else is a tap, hold or swipe on the right side.</p>
+    <h3>Punches: swipe towards your opponent</h3>
+    <p><b>Tap</b> for a jab. Swipe <b>→</b> for the cross, <b>↗</b> for an uppercut, <b>↑</b> for a hook. Swipe <b>↘</b> to go to the body and <b>↓</b> for a body hook.</p>
+    <p>Combinations are about rhythm. Swipe the next punch as the last one lands. Swipe before it lands and the punch is thrown away, with a slower recovery as the price. After three punches in a row each one costs more stamina and hits softer, so step off and reset.</p>
+    <h3>Defence: swipe away, at the right moment</h3>
+    <p>Swipe <b>↖</b> to slip straight punches and uppercuts, <b>↙</b> to duck hooks and straights, <b>←</b> to lean back out of range. A dodge only works in the instant the punch arrives. Watch for the flash on your opponent’s glove when a big shot is loading.</p>
+    <p><b>Hold</b> to raise your guard. A guard that goes up just before the punch lands is a parry: no damage, and they are stuck for a moment. Hold it too long or raise it too often and it is only a block, which leaks damage and burns stamina.</p>
+    <p>After a clean dodge or parry your next punch is a counter. It is faster and hits far harder. That is how fights are won.</p>
     <h3>Stamina and damage</h3>
-    <p>Every punch costs stamina, and a miss costs more. Throwing on an empty bar gives slow, weak punches. Stop punching to recover.</p>
-    <p>Take enough clean shots to the head and you are hurt: your legs go and the next big one puts you down. If you are knocked down, hit the marker inside the band to beat the count.</p>
+    <p>Every punch costs stamina and a miss costs more, plus a long recovery that leaves you open. On an empty bar your punches are slow and weak. Body shots drain your opponent’s stamina for the late rounds.</p>
+    <p>Take enough clean head shots and you are hurt: your legs go and the next big one puts you down. On the canvas, stop the marker inside the band to beat the count.</p>
     <h3>Keys</h3>
-    <p>W A S D move. J jab, K cross, L hook, I uppercut. Space block, Shift dodge, E aim, P pause, M mute.</p>
+    <p>W A S D move. J jab, K cross, L hook, I uppercut, U body shot, O body hook. Space guard. Q slip, E duck, R lean back. P pause.</p>
   </div>
 </section>
 
@@ -87,24 +90,23 @@
   <button id="bPause" aria-label="Pause">II</button>
   <div id="call"></div>
   <div id="big"></div>
+  <div id="vig"></div>
   <div id="pad">
-    <div id="stick"><i></i></div>
-    <div id="right">
-      <button id="bTarget">Aim: head</button>
-      <div class="def"><button id="bBlock">Block<kbd>Space</kbd></button><button id="bDodge">Dodge<kbd>Shift</kbd></button></div>
-      <div class="punches">
-        <button data-punch="upper" class="u">Upper<kbd>I</kbd></button>
-        <button data-punch="jab" class="j">Jab<kbd>J</kbd></button>
-        <button data-punch="cross" class="c">Cross<kbd>K</kbd></button>
-        <button data-punch="hook" class="h">Hook<kbd>L</kbd></button>
+    <div id="moveZone"><div id="stick"><i></i></div></div>
+    <div id="swipe"><i id="trail"></i>
+      <div id="guide" aria-hidden="true">
+        <span>↖<b>Slip</b></span><span>↑<b>Hook</b></span><span>↗<b>Uppercut</b></span>
+        <span>←<b>Lean back</b></span><span class="mid"><b>Tap</b> jab<br><b>Hold</b> guard</span><span>→<b>Cross</b></span>
+        <span>↙<b>Duck</b></span><span>↓<b>Body hook</b></span><span>↘<b>Body shot</b></span>
       </div>
     </div>
   </div>
+  <div id="gest"></div>
   <div id="getup"><p>Beat the count</p><div class="band"><i id="zone"></i><b id="needle"></b></div><div class="pips" id="pips"></div><button class="big" id="bUp">Get up</button></div>
 </section>
 
 <section id="pause" class="screen dim">
-  <div class="poster"><h2>Paused</h2><div class="acts"><button class="big" id="pResume">Back to the fight</button><button class="plain" id="pMute">Sound: on</button><button class="plain" id="pQuit">Leave the fight</button></div></div>
+  <div class="poster"><h2>Paused</h2><div class="acts"><button class="big" id="pResume">Back to the fight</button><button class="plain" id="pMute">Sound: on</button><button class="plain" id="pGuide">Swipe guide: on</button><button class="plain" id="pQuit">Leave the fight</button></div></div>
 </section>
 
 <section id="corner" class="screen dim">

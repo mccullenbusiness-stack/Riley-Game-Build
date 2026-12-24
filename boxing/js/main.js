@@ -16,7 +16,7 @@ addEventListener('error', e => { const o = $('#oops'); o.hidden = false; o.textC
 addEventListener('unhandledrejection', e => { const o = $('#oops'); o.hidden = false; o.textContent = 'Something broke: ' + (e.reason?.message || e.reason); });
 
 let arena, input, match = null, ai = null, ai2 = null, mode = 'load', paused = false, pool = new Map(), shown = [], preview = null, clock = 0;
-const settings = store.get('settings', { rounds: 3, len: 90, diff: 'pro' });
+const settings = { rounds: 3, len: 90, diff: 'pro', guide: true, ...store.get('settings', {}) };
 let career = store.get('career', null), bout = null;   // bout: { a, b, career }
 const dummy = { pos: new THREE.Vector3(0, 0, 1.05), down: false, blocking: false, body: { w: { head: new THREE.Vector3(0, 1.62, 1.0), chest: new THREE.Vector3(0, 1.2, 1.0) } } };
 
@@ -71,25 +71,30 @@ function tape(a, b, isCareer, fixed) {
   $('#opts').style.display = fixed ? 'none' : ''; if (!fixed) { seg($('#oRounds'), 'rounds'); seg($('#oLen'), 'len'); seg($('#oDiff'), 'diff'); }
   show('tape');
 }
-$('#tapeGo').onclick = () => { initAudio(); const o = bout.fixed || settings; fight(bout.a, bout.b, { rounds: o.rounds, roundSecs: o.len || settings.len, diff: DIFFICULTY[o.diff] }); };
+const ringBell = () => { const o = bout.fixed || settings; fight(bout.a, bout.b, { rounds: o.rounds, roundSecs: o.len || settings.len, diff: DIFFICULTY[o.diff] }); };
+// The first fight opens on the how-to-play page, since nothing here is a button.
+let helpThen = null;
+$('#tapeGo').onclick = () => { initAudio(); if (store.get('seenHelp')) return ringBell(); store.set('seenHelp', 1); helpThen = ringBell; $('#helpBack').textContent = 'Got it'; show('help'); };
+$('#helpBack').onclick = () => { const f = helpThen; helpThen = null; $('#helpBack').textContent = 'Back'; f ? f() : title(); };
 
 // ---------- the fight ----------
-const hud = { A: $('#hudA'), B: $('#hudB') }; let callT = 0, bigT = 0, getup = null;
+const hud = { A: $('#hudA'), B: $('#hudB') }; let callT = 0, bigT = 0, getup = null, seenPn = null, vig = 0, gestT = 0;
 const call = (t, secs = 1.1) => { const c = $('#call'); c.textContent = t; c.classList.add('on'); callT = secs; };
 const big = (t, sub = '', secs = 1.3) => { const b = $('#big'); b.innerHTML = ''; b.append(t); if (sub) { const s = document.createElement('small'); s.textContent = sub; b.append(s); } b.classList.add('on'); bigT = secs; };
 function fight(a, b, opts) {
   const A = fighter(a), B = fighter(b); stage(A, B); mode = 'fight'; paused = false; ai2 = null;
   hud.A.querySelector('.nm').textContent = last(a.name); hud.B.querySelector('.nm').textContent = last(b.name);
-  match = new Match([A, B], opts, fx); ai = new AI(B, A, opts.diff); arena.frame(A.pos, B.pos, 1, 'snap'); input.setBody(false); show('hud'); $('#pad').classList.remove('off'); $('#getup').classList.remove('show'); crowd(.13);
+  match = new Match([A, B], opts, fx); ai = new AI(B, A, opts.diff); A.parryChance = 1; seenPn = null; arena.frame(A.pos, B.pos, 1, 'snap'); $('#guide').classList.toggle('off', !settings.guide); show('hud'); $('#pad').classList.remove('off'); $('#getup').classList.remove('show'); crowd(.13);
 }
 const buzz = ms => { try { navigator.vibrate?.(ms); } catch {} };
 const fx = {
   round(n) { big('Round ' + n, n == match?.o.rounds && n > 1 ? 'Final round' : ''); $('#hudRound').textContent = 'Round ' + n; },
   bell: n => sfx.bell(n), miss: () => sfx.whiff(), block: (at, p) => sfx.block(p), say: t => call(t, 1.4),
-  dodge(def, byPlayer) { sfx.whiff(); call(byPlayer ? 'Slipped it. Counter!' : 'He made you miss'); },
+  dodge(def, byPlayer) { sfx.whiff(); call(byPlayer ? 'Made him miss. Counter!' : 'He made you miss'); },
+  parry(at, byPlayer) { sfx.parry(); arena.tell(at, '#ffffff', .9); call(byPlayer ? 'Parried. Counter!' : 'He parried it'); if (byPlayer) buzz(20); },
   hit(e) { sfx.hit(e.power, e.body); const d = new THREE.Vector3().subVectors(e.to.pos, e.from.pos).normalize(); arena.spray(e.at, d, Math.round(3 + e.power * 4.8), e.cut && !e.body);
     arena.shake = Math.min(.05, e.power * .012); arena.excite = Math.min(1, arena.excite + e.power / 7); if (e.power > 3) crowd(.13, Math.min(.4, e.power / 10));
-    if (e.counter) call(e.player ? 'Counter!' : 'Caught you coming in'); else if (e.body && e.power > 2.5 && e.player) call('To the body'); if (!e.player) buzz(e.power > 2.5 ? 45 : 15); },
+    if (e.counter) call(e.player ? 'Counter!' : 'Caught you coming in'); else if (e.body && e.power > 2.5 && e.player) call('To the body'); if (!e.player) { buzz(e.power > 2.5 ? 45 : 15); vig = Math.min(1, vig + e.power / 5); } },
   knockdown(k, def) { big('Down!', k.cpu ? last(def.def.name) + ' is on the canvas' : 'Get up'); crowd(.2, .65); arena.excite = 1; setTimeout(() => sfx.thud(), 650); buzz(200);
     if (!k.cpu && !k.stop) { getup = { t: 0, zone: .5, lock: 0 }; newZone(); $('#getup').classList.add('show'); pips(); } $('#pad').classList.add('off'); },
   count(n) { big(String(n), '', .8); sfx.count(); speak(String(n)); },
@@ -150,12 +155,12 @@ function openCareer() {
 // ---------- buttons ----------
 $('#goQuick').onclick = () => { initAudio(); pick('Choose your fighter', FIGHTERS, a => pick('Choose the opponent', FIGHTERS.filter(f => f.id != a.id), b => tape(a, b, false), store.get('lastB')), store.get('lastA')); };
 $('#goCareer').onclick = () => { initAudio(); openCareer(); };
-$('#goHelp').onclick = () => show('help');
-$$('[data-back]').forEach(b => b.onclick = title);
-const setPause = on => { if (mode != 'fight' || !match || match.phase == 'over') return; paused = on; show(on ? 'pause' : (match.phase == 'between' ? 'corner' : 'hud')); $('#pMute').textContent = 'Sound: ' + (isMuted() ? 'off' : 'on'); };
+$('#goHelp').onclick = () => { helpThen = null; show('help'); };
+$$('[data-back]').forEach(b => b.onclick = () => { helpThen = null; title(); });
+const setPause = on => { if (mode != 'fight' || !match || match.phase == 'over') return; paused = on; show(on ? 'pause' : (match.phase == 'between' ? 'corner' : 'hud')); $('#pMute').textContent = 'Sound: ' + (isMuted() ? 'off' : 'on'); $('#pGuide').textContent = 'Swipe guide: ' + (settings.guide ? 'on' : 'off'); };
 $('#bPause').onclick = () => setPause(true); $('#pResume').onclick = () => setPause(false); $('#pQuit').onclick = title;
+$('#pGuide').onclick = () => { settings.guide = !settings.guide; store.set('settings', settings); $('#guide').classList.toggle('off', !settings.guide); $('#pGuide').textContent = 'Swipe guide: ' + (settings.guide ? 'on' : 'off'); };
 $('#pMute').onclick = () => { setMuted(!isMuted()); $('#pMute').textContent = 'Sound: ' + (isMuted() ? 'off' : 'on'); };
-addEventListener('keydown', e => { if (e.code == 'KeyM') setMuted(!isMuted()); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) setPause(true); });
 
 // ---------- frame loop ----------
@@ -163,7 +168,7 @@ const sx = (el, v) => el.style.transform = `scaleX(${Math.max(0, Math.min(1, v))
 function drawHud() {
   for (const [k, f] of [['A', match.f[0]], ['B', match.f[1]]]) { const h = hud[k], hp = h.querySelector('.hp'); sx(hp.children[0], f.head / 100); sx(hp.children[1], f.headCap / 100); hp.classList.toggle('hurt', f.stunT > 0);
     sx(h.querySelector('.bd i'), f.torso / 100); const st = h.querySelector('.st'); sx(st.children[0], f.sta / 100); sx(st.children[1], f.maxSta / 100); }
-  $('#hudTime').textContent = match.time;
+  $('#hudTime').textContent = match.time; const P = match.f[0]; $('#vig').style.opacity = Math.min(.95, vig + (P.stunT > 0 ? .55 : 0) + Math.max(0, .45 - P.head / 100) * .8).toFixed(2);
 }
 function control() {
   const P = match.f[0], [rx, rz] = arena.right, [fx_, fz] = arena.fwd; P.move(rx * input.mx + fx_ * input.my, rz * input.mx + fz * input.my); P.setBlock(input.block);
@@ -174,6 +179,8 @@ function frame(now) {
   if ((callT -= real) < 0) $('#call').classList.remove('on'); if ((bigT -= real) < 0) $('#big').classList.remove('on');
   if (mode == 'fight' && match && !paused) {
     if (match.phase == 'fight') { control(); ai.update(real); }
+    vig = Math.max(0, vig - real * 1.8); if ((gestT -= real) < 0) $('#gest').classList.remove('on');
+    const O = match.f[1]; if (O.pn && O.pn !== seenPn) { seenPn = O.pn; if (O.pn.d.power) arena.tell(O.body.w['g' + O.pn.S]); }   // the tell
     match.update(real); const [A, B] = match.f; arena.zoom = A.down || B.down ? 1.3 : 1; arena.frame(A.pos, B.pos, real); arena.zoom = 1; drawHud();
     if (getup) { getup.t += real * (2.6 + match.f[0].kds * .7); getup.lock -= real; $('#needle').style.left = (50 + 50 * Math.sin(getup.t)) + '%'; }
   } else if (mode == 'attract' && match) { if (match.phase == 'fight') { ai.update(real); ai2.update(real); } match.update(real); const [A, B] = match.f; arena.zoom = 1.25; arena.frame(A.pos, B.pos, real); arena.zoom = 1; }
@@ -188,11 +195,11 @@ async function boot() {
   try { await Promise.all([loadBody(p => bar.style.width = p * 100 + '%'), document.fonts.load('900 60px "Sofia Sans Extra Condensed"').catch(() => {})]); }
   catch (e) { $('#loadMsg').textContent = 'The fighters did not load. Check your connection and reload. (' + e.message + ')'; return; }
   try { arena = new Arena($('#view')); } catch (e) { $('#loadMsg').textContent = 'This browser could not start 3D graphics (WebGL).'; return; }
-  input = setupInput($('#hud')); if (matchMedia('(pointer: fine)').matches) $('#pad').classList.add('keys');
-  input.onPunch = kind => { if (mode == 'fight' && match?.phase == 'fight' && !paused) { const P = match.f[0]; P.punch(P.pick(kind), input.body); } };
-  input.onDodge = () => { if (mode != 'fight' || match?.phase != 'fight' || paused) return; const P = match.f[0], O = match.f[1], [rx, rz] = arena.right, [fx_, fz] = arena.fwd, wx = rx * input.mx + fx_ * input.my, wz = rz * input.mx + fz * input.my, l = Math.hypot(wx, wz);
-    if (l < .3) return P.slip('back'); const tx = O.pos.x - P.pos.x, tz = O.pos.z - P.pos.z, td = Math.hypot(tx, tz) || 1, toward = (wx * tx + wz * tz) / td / l, left = (wx * Math.cos(P.facing) - wz * Math.sin(P.facing)) / l;
-    P.slip(toward > .6 ? 'duck' : toward < -.6 ? 'back' : left > 0 ? 'L' : 'R'); };
+  input = setupInput($('#hud'));
+  const live = () => mode == 'fight' && match?.phase == 'fight' && !paused;
+  input.onPunch = (kind, body) => { if (!live()) return; const P = match.f[0]; return P.punch(P.pick(kind, body), body); };
+  input.onDodge = dir => { if (!live()) return; const P = match.f[0], O = match.f[1]; return P.slip(dir == 'slip' ? (O.pn ? O.pn.S : Math.random() < .5 ? 'L' : 'R') : dir); };
+  input.onLabel = (t, x, y, bad) => { const g = $('#gest'); g.textContent = t; g.classList.toggle('bad', !!bad); g.style.left = (x ?? innerWidth * .75) + 'px'; g.style.top = (y ?? innerHeight * .6) + 'px'; g.classList.add('on'); gestT = .1; };
   input.onPause = () => setPause(!paused);
   addEventListener('keydown', e => { if (e.code == 'Space' || e.code == 'Enter') tryUp(); });
   window.__game = { get match() { return match; }, arena, input, start: (a, b, o) => fight(byId(a), byId(b), { rounds: 3, roundSecs: 60, diff: DIFFICULTY.pro, ...o }) };

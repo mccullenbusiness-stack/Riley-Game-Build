@@ -19,6 +19,7 @@ function tone(f0, f1, dur, gain, type = 'sine', at = 0) { if (!ctx) return; cons
 export const sfx = {
   hit(power, body) { const p = Math.min(1.6, power / 2.5); tone(body ? 110 : 150, 42, .16 + p * .08, .5 * p + .2); noise(.09 + p * .05, 'lowpass', body ? 900 : 2600, 300, .5 * p + .25); if (p > 1) noise(.25, 'bandpass', 1800, 500, .18, .6); },
   block(power) { noise(.07, 'bandpass', 1900, 900, .3 + Math.min(.3, power / 10), 1.2); tone(210, 120, .06, .15); },
+  parry() { tone(1250, 800, .09, .22, 'triangle'); noise(.05, 'highpass', 3000, 2000, .25); },
   whiff() { noise(.16, 'bandpass', 700, 2200, .09, 2.5); },
   bell(n = 1) { for (let i = 0; i < n; i++) for (const [f, g] of [[1180, .3], [1771, .18], [2954, .1], [3540, .06]]) tone(f, f * .995, 1.4, g, 'sine', i * .42); },
   count() { tone(660, 640, .12, .16, 'triangle'); },

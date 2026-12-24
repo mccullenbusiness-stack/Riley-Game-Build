@@ -22,17 +22,19 @@ export const rating = s => Math.round((s.pow + s.spd + s.sta + s.chin + s.def) /
 
 // wind/hit/total are seconds at speed 1; reach is root-to-root distance in metres for a 1.83 m fighter.
 export const PUNCHES = {
-  jab:    { name: 'Jab',            hand: 'lead', wind: .06, hit: .17, total: .40, dmg: 4.2, cost: 2.6, reach: 1.24, kind: 'straight' },
-  cross:  { name: 'Cross',          hand: 'rear', wind: .09, hit: .24, total: .54, dmg: 9.0, cost: 5.6, reach: 1.22, kind: 'straight', power: true },
-  hookL:  { name: 'Lead hook',      hand: 'lead', wind: .11, hit: .26, total: .58, dmg: 9.4, cost: 6.4, reach: .98,  kind: 'hook', power: true },
-  hookR:  { name: 'Rear hook',      hand: 'rear', wind: .13, hit: .30, total: .64, dmg: 11.0, cost: 7.2, reach: .98, kind: 'hook', power: true },
-  upperL: { name: 'Lead uppercut',  hand: 'lead', wind: .12, hit: .27, total: .60, dmg: 9.2, cost: 6.6, reach: .90,  kind: 'upper', power: true },
-  upperR: { name: 'Rear uppercut',  hand: 'rear', wind: .13, hit: .30, total: .66, dmg: 11.4, cost: 7.4, reach: .90, kind: 'upper', power: true },
+  jab:    { name: 'Jab',            hand: 'lead', wind: .08, hit: .21, total: .50, dmg: 4.2, cost: 2.8, reach: 1.24, kind: 'straight' },
+  cross:  { name: 'Cross',          hand: 'rear', wind: .13, hit: .32, total: .70, dmg: 9.0, cost: 6.0, reach: 1.22, kind: 'straight', power: true },
+  hookL:  { name: 'Lead hook',      hand: 'lead', wind: .15, hit: .36, total: .76, dmg: 9.4, cost: 6.8, reach: .98,  kind: 'hook', power: true },
+  hookR:  { name: 'Rear hook',      hand: 'rear', wind: .17, hit: .40, total: .82, dmg: 11.0, cost: 7.6, reach: .98, kind: 'hook', power: true },
+  upperL: { name: 'Lead uppercut',  hand: 'lead', wind: .16, hit: .38, total: .80, dmg: 9.2, cost: 7.0, reach: .90,  kind: 'upper', power: true },
+  upperR: { name: 'Rear uppercut',  hand: 'rear', wind: .17, hit: .41, total: .84, dmg: 11.4, cost: 7.8, reach: .90, kind: 'upper', power: true },
 };
+// Timing windows, in seconds. These are what make defence a matter of reading the punch, not mashing.
+export const TIMING = { parry: .26, parryRest: .6, dodgeFrom: .04, dodgeTo: .32, dodgeRest: .25, chain: .38, comboFree: 3 };
 export const DIFFICULTY = {
-  amateur:  { name: 'Amateur',  react: .32, defend: .3, busy: .55, dmg: .8,  taken: 1.15 },
-  pro:      { name: 'Pro',      react: .22, defend: .55, busy: .8,  dmg: 1.0, taken: 1.0 },
-  champion: { name: 'Champion', react: .15, defend: .74, busy: 1.0, dmg: 1.12, taken: .92 },
+  amateur:  { name: 'Amateur',  react: .32, defend: .3, parry: .04, busy: .55, dmg: .8,  taken: 1.15 },
+  pro:      { name: 'Pro',      react: .22, defend: .55, parry: .12, busy: .8,  dmg: 1.0, taken: 1.0 },
+  champion: { name: 'Champion', react: .15, defend: .74, parry: .26, busy: 1.0, dmg: 1.12, taken: .92 },
 };
 // Combos the computer picks from, by style. A trailing 'b' sends the punch to the body.
 export const COMBOS = {

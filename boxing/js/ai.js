@@ -3,7 +3,7 @@ import { PUNCHES, COMBOS, RANGE } from './data.js';
 const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
 
 export class AI {
-  constructor(me, opp, diff) { this.me = me; this.opp = opp; this.d = diff; this.style = me.def.style; this.plan = []; this.cool = rnd(.6, 1.4); this.circle = 1; this.circleT = 2; this.seen = null; this.react = null; this.guardT = 0; this.planT = 0; }
+  constructor(me, opp, diff) { this.me = me; this.opp = opp; this.d = diff; this.style = me.def.style; this.plan = []; this.cool = rnd(.6, 1.4); this.circle = 1; this.circleT = 2; this.seen = null; this.react = null; this.guardT = 0; this.planT = 0; me.parryChance = diff.parry; }
   update(dt) {
     const { me, opp, d } = this, dx = opp.pos.x - me.pos.x, dz = opp.pos.z - me.pos.z, dist = Math.hypot(dx, dz) || 1, tx = dx / dist, tz = dz / dist, scale = me.reachScale;
     const hurt = me.stunT > 0, gassed = me.sta < 22, kill = opp.stunT > 0;
